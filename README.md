@@ -1,0 +1,102 @@
+# Noor-E-Quran — static frontend (Cloudflare Worker)
+
+The public website: Home, Register, Live Classroom, Parent/Student/Teacher/
+Admin portals. Plain HTML + JS, **no build step, no Perchance engine**.
+It talks to the Django backend (`noorquran-django-backend/`) for everything.
+
+## Files
+
+- `index.html` — whole site (same markup as the original generator page)
+- `src/app.js` — all UI logic (unchanged from the original, except it now
+  talks to `src/config.js` instead of the built-in server)
+- `src/config.js` — **the only file you may need to touch**: backend
+  address + the `rpc(name, {...})` → Django translator + classroom socket
+- `src/styles.css` — theme
+
+## Deploy (GitHub → Cloudflare)
+
+GitHub repository: <https://github.com/emsafdar/noorquran-frontend>
+
+Live URL: <https://noorquran-frontend.safdar-isl08.workers.dev/>
+
+Cloudflare is connected to this repository and deploys automatically on every
+push to `main`. No build command is needed.
+
+The backend allows `https://*.safdar-isl08.workers.dev` and
+`https://*.pages.dev` origins.
+
+## Point it at your backend (already configured)
+
+This copy is preconfigured for the live Vercel backend:
+
+```text
+Backend:  https://noorquran-flame.vercel.app
+Frontend: https://noorquran-frontend.safdar-isl08.workers.dev
+```
+
+`src/config.js` defines the API/WS hosts once as defaults. For a fork, set
+`window.NQ_API_BASE` and `window.NQ_WS_BASE` in a small script **before** that
+file loads. Do not add `/api/` to the base URL — the adapter appends `/api/...`
+and `/ws/...` itself.
+
+The backend allows the Cloudflare origin in `CORS_ALLOWED_ORIGINS` and
+`CSRF_TRUSTED_ORIGINS` (exact origins only; no wildcards). The classroom socket
+sends the login token as a WebSocket subprotocol, so opening a class requires a
+real login that belongs to that lesson.
+
+Teacher signup is now an application: no login is created until an admin
+approves it and sets a temporary password. Admissions and student progress
+require login; a WhatsApp number alone cannot look them up.
+
+Public trial requests are lead forms. Before approving one into a live class,
+the admin must create or match the student's admission and enter its Student ID.
+The admin form can reuse an existing parent login or create a parent/student login
+with a temporary password; the lesson is linked to that account so the family can
+actually join. Share any new temporary password privately. Signed-in families
+should use Availability to request or change their classes.
+
+Use HTTPS/WSS in production, otherwise browsers block camera/mic in the
+classroom. Editing `index.html` or `src/config.js` on GitHub will redeploy
+the Cloudflare site automatically.
+
+### Classroom video reliability (STUN/TURN)
+
+The browser uses Google's public STUN server by default. Some school, office,
+mobile and carrier networks block direct peer-to-peer media; for those users,
+configure a TURN service with short-lived credentials. Define
+`window.NQ_ICE_SERVERS` in a script before `src/app.js` loads, for example:
+
+```js
+window.NQ_ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  {
+    urls: "turn:YOUR_TURN_HOST:3478",
+    username: "SHORT_LIVED_USERNAME",
+    credential: "SHORT_LIVED_CREDENTIAL"
+  }
+];
+```
+
+Do not commit permanent TURN credentials to this public repository. Issue
+time-limited credentials from your TURN provider/server.
+
+## Local test (optional, needs Python only for serving files)
+
+```bash
+cd noorquran-static-frontend
+python -m http.server 8080
+# open http://127.0.0.1:8080 — with NQ_API_BASE pointing at your Django runserver
+```
+
+Without a backend the site still opens (seed courses/teachers/reviews,
+offline Quran reader) but logins and saving do not work.
+
+## Notes
+
+- HTTPS is required for camera/mic (Cloudflare gives it free).
+- The Quran text reader loads full surahs from api.alquran.cloud when
+  online; 7 short surahs + Ayatul Kursi work offline.
+- Password resets email a one-time code via the backend's Brevo free-tier API
+  (sender address must be verified in Brevo; see the backend README).
+- Invoices are paid manually: parents request cash payment, staff confirms
+  receipt from the Fees & Dues panel. No gateway is involved.
